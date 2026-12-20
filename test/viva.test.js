@@ -3,7 +3,7 @@ import assert from "node:assert/strict"
 import { mkdtempSync, mkdirSync, rmSync, writeFileSync } from "node:fs"
 import { tmpdir } from "node:os"
 import { join } from "node:path"
-import plugin, { parseArgs, buildPrompt, scopeRound, scan } from "../plugin/index.js"
+import plugin, { createPicker, parseArgs, buildPrompt, scopeRound, scan } from "../plugin/index.js"
 
 const start = buildPrompt(parseArgs("start"), "example")
 const user = text => ({role:"user",content:[{type:"text",text}]})
@@ -80,7 +80,33 @@ test("method lines skip annotations, multiline signatures and misleading comment
 })
 
 test("review instructions address duplicate releases and cross-store failures",()=>{
-  assert.match(start,/禁止再次回补/)
-  assert.match(start,/跨库原子保证/)
-  assert.match(start,/幂等重试或对账/)
+  assert.doesNotMatch(start,/库存回补/)
+  const original=user(start)
+  const messages=[original,user("库存"),user("复盘")]
+  scopeRound({messages})
+  assert.match(messages[0].content.at(-1).text,/禁止再次回补/)
+  assert.equal(original.content.length,1)
+  const other=[user(start),user("搜索"),user("复盘")]
+  scopeRound({messages:other})
+  assert.equal(other[0].content.length,1)
+})
+
+test("rotate directions, randomize within groups, ignore tests and keep explicit picks separate",()=>{
+  const pool=[
+    "[测试] DemoTest.java:1 [] register calls=",
+    "src/Seckill.java:2 [] submit calls=send",
+    "src/Seckill.java:3 [] consume calls=insert",
+    "src/Search.java:4 [] search calls=query",
+    "src/Search.java:5 [] recommend calls=weight"
+  ].join("\n")
+  const choose=createPicker(()=>0)
+  const first=choose(pool)
+  assert.match(first.summary,/submit/)
+  assert.doesNotMatch(first.summary,/consume|DemoTest/)
+  assert.match(createPicker(()=>0.9)(pool.split("\n").slice(1,3).join("\n")).summary,/consume/)
+  assert.match(choose(pool,"Seckill").summary,/submit/)
+  const second=choose(pool),third=choose(pool)
+  assert.equal(new Set([first,second,third].map(x=>x.direction)).size,3)
+  assert.notEqual(choose(pool).direction,third.direction)
+  assert.throws(()=>choose(""),/正式方法/)
 })
