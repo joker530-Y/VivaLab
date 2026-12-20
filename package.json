@@ -1,0 +1,12 @@
+{
+  "name": "opencode-vivalab",
+  "version": "1.0.0",
+  "description": "Project-based Java mock interviews and conversational feedback for OpenCode",
+  "type": "module",
+  "exports": { ".": "./plugin/index.js" },
+  "files": ["plugin"],
+  "license": "MIT",
+  "repository": {"type":"git","url":"git+https://github.com/joker530-Y/VivaLab.git"},
+  "keywords": ["opencode-plugin", "java", "interview"],
+  "scripts": {"test":"node --test test/*.test.js"}
+}
