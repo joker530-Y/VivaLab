@@ -17,7 +17,7 @@ opencode plugin add github:joker530-Y/VivaLab
 opencode plugin list
 ```
 
-完全退出并重新打开 OpenCode，在 Java 工程里新开对话。若桌面端找不到 CLI，可从 [Releases](https://github.com/joker530-Y/VivaLab/releases/latest) 下载附件 VivaLab-v1.3.0.zip，解压后将 vivalab 文件夹放进 OpenCode 配置目录的 plugins 下。确认目录结构为 `plugins/vivalab/index.js` 和 `plugins/vivalab/ProjectScan.java`。配置目录通常为 `~/.config/opencode`，自定义路径可用 `opencode debug paths` 查询。两种安装方式选一种。
+完全退出并重新打开 OpenCode，在 Java 工程里新开对话。若桌面端找不到 CLI，可从 [Releases](https://github.com/joker530-Y/VivaLab/releases/latest) 下载附件 VivaLab-v1.3.1.zip，解压后将 vivalab 文件夹放进 OpenCode 配置目录的 plugins 下。确认目录结构为 `plugins/vivalab/index.js` 和 `plugins/vivalab/ProjectScan.java`。配置目录通常为 `~/.config/opencode`，自定义路径可用 `opencode debug paths` 查询。两种安装方式选一种。
 
 ## 开始一场面试
 
