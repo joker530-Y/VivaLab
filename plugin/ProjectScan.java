@@ -13,15 +13,16 @@ class ProjectScan {
     final List<Path> sources = new ArrayList<>();
     final Set<String> builds = new TreeSet<>();
     final Map<String, String> tech = new TreeMap<>(), tests = new TreeMap<>();
-    record Example(String file, String method, boolean test, int rank, String detail) {}
+    record Example(String file, long line, String type, String method, List<String> tags, List<String> calls, boolean moreCalls, boolean test, int rank, String detail) {}
     final List<Example> examples = new ArrayList<>();
-    String topic;
+    String topic = "";
+    boolean json;
     static boolean contains(String value, String term) {
         return value.toLowerCase(Locale.ROOT).contains(term.toLowerCase(Locale.ROOT));
     }
 
     // Rank business operations ahead of generated accessors. Give other modules a turn.
-    void printExamples() {
+    List<Example> selectExamples() {
         var ordered=examples.stream().filter(e -> topic.isEmpty() || contains(e.file,topic) || contains(e.method,topic))
             .sorted(Comparator.comparingInt(Example::rank).reversed()).toList();
         if(!topic.isEmpty() && ordered.stream().noneMatch(e->!e.test))
@@ -40,7 +41,69 @@ class ProjectScan {
             if(selected.size()>=18) break;
             selected.add(e);
         }
-        selected.stream().limit(18).forEach(e->System.out.println(e.detail));
+        return selected.stream().limit(18).toList();
+    }
+
+    static String jsonStr(String s) {
+        if (s == null) return "null";
+        var sb = new StringBuilder(s.length() + 2).append('"');
+        for (int i = 0; i < s.length(); i++) {
+            char c = s.charAt(i);
+            switch (c) {
+                case '"' -> sb.append("\\\"");
+                case '\\' -> sb.append("\\\\");
+                case '\b' -> sb.append("\\b");
+                case '\f' -> sb.append("\\f");
+                case '\n' -> sb.append("\\n");
+                case '\r' -> sb.append("\\r");
+                case '\t' -> sb.append("\\t");
+                default -> {
+                    if (c < 0x20) sb.append(String.format(Locale.ROOT, "\\u%04x", (int) c));
+                    else sb.append(c);
+                }
+            }
+        }
+        return sb.append('"').toString();
+    }
+
+    static String jsonList(Collection<String> items) {
+        return items.stream().map(ProjectScan::jsonStr).collect(Collectors.joining(",", "[", "]"));
+    }
+
+    static String jsonMap(Map<String, String> map) {
+        return map.entrySet().stream()
+            .map(e -> jsonStr(e.getKey()) + ":" + jsonStr(e.getValue()))
+            .collect(Collectors.joining(",", "{", "}"));
+    }
+
+    void printText(List<Example> selected) {
+        System.out.println("正式文件="+mainFiles+" 测试文件="+testFiles+" 跳过="+skipped+" 构建文件="+builds.stream().limit(10).toList());
+        System.out.println("正式代码技术证据 "+tech);
+        System.out.println("测试代码技术证据 "+tests);
+        selected.forEach(e -> System.out.println(e.detail));
+    }
+
+    void printJson(List<Example> selected) {
+        var buildList = builds.stream().limit(10).toList();
+        var stats = "{\"mainFiles\":" + mainFiles
+            + ",\"testFiles\":" + testFiles
+            + ",\"skipped\":" + skipped
+            + ",\"builds\":" + jsonList(buildList) + "}";
+        var methods = selected.stream().map(e ->
+            "{\"file\":" + jsonStr(e.file)
+            + ",\"line\":" + e.line
+            + ",\"type\":" + jsonStr(e.type)
+            + ",\"method\":" + jsonStr(e.method)
+            + ",\"tags\":" + jsonList(e.tags)
+            + ",\"calls\":" + jsonList(e.calls)
+            + ",\"moreCalls\":" + e.moreCalls
+            + ",\"test\":" + e.test
+            + ",\"rank\":" + e.rank + "}"
+        ).collect(Collectors.joining(",", "[", "]"));
+        System.out.println("{\"stats\":" + stats
+            + ",\"tech\":" + jsonMap(tech)
+            + ",\"tests\":" + jsonMap(tests)
+            + ",\"methods\":" + methods + "}");
     }
     int mainFiles, testFiles, skipped;
     long bytes;
@@ -119,7 +182,7 @@ class ProjectScan {
                 long pos=trees.getSourcePositions().getStartPosition(unit,t);
                 return file+":"+unit.getLineMap().getLineNumber(pos);
             }
-            String methodAt(MethodTree method) {
+            long methodLine(MethodTree method) {
                 var positions=trees.getSourcePositions();
                 int start=(int)positions.getEndPosition(unit,method.getReturnType());
                 int end=(int)positions.getStartPosition(unit,method.getBody());
@@ -130,10 +193,11 @@ class ProjectScan {
                     var tokens=signatureToken.matcher(source).region(start,end);
                     while(tokens.find()) {
                         if(method.getName().toString().equals(tokens.group(1)))
-                            return file+":"+unit.getLineMap().getLineNumber(tokens.start());
+                            return unit.getLineMap().getLineNumber(tokens.start());
                     }
                 }
-                return at(method.getReturnType());
+                long pos=positions.getStartPosition(unit,method.getReturnType());
+                return unit.getLineMap().getLineNumber(pos);
             }
             public Void visitIdentifier(IdentifierTree t, Void unused) {
                 String id=t.getName().toString();
@@ -168,10 +232,14 @@ class ProjectScan {
                 var list=new ArrayList<>(calls);
                 list.sort(Comparator.comparingInt(c -> c.matches("(?i).*(send|redis|publish|consume|stock|rollback|commit|cache|lock|payment|order|insert|update|delete|execute|retry|compareAndSet).*")?0:1));
                 var important=new HashSet<>(list.stream().limit(10).toList());
-                String evidence=calls.stream().filter(important::contains).collect(Collectors.joining(","));
-                if (calls.size()>10) evidence+=",…";
-                String detail=(test?"[测试] ":"")+methodAt(m)+" "+tags+" "+method+" calls="+evidence;
-                examples.add(new Example(file,method,test,rank,detail));
+                var selectedCalls=calls.stream().filter(important::contains).toList();
+                boolean moreCalls=calls.size()>10;
+                String evidence=String.join(",", selectedCalls)+(moreCalls?",…":"");
+                long line=methodLine(m);
+                String fileName=Path.of(file).getFileName().toString();
+                String type=fileName.endsWith(".java")?fileName.substring(0,fileName.length()-5):fileName;
+                String detail=(test?"[测试] ":"")+file+":"+line+" "+tags+" "+method+" calls="+evidence;
+                examples.add(new Example(file,line,type,method,tags,selectedCalls,moreCalls,test,rank,detail));
                 return super.visitMethod(m,unused);
             }
         }.scan(unit.getTypeDecls(),null);
@@ -181,6 +249,7 @@ class ProjectScan {
         collect();
         if(sources.isEmpty()) throw new IllegalStateException("未发现 Java 源文件，请切换到 Java 项目");
         JavaCompiler compiler=ToolProvider.getSystemJavaCompiler();
+        if(compiler==null) throw new IllegalStateException("当前 Java 环境缺少编译器（可能仅安装了 JRE），请安装完整 JDK 21");
         try(var fm=compiler.getStandardFileManager(null,Locale.ROOT,UTF_8)) {
             for(int i=0;i<sources.size();i+=100) {
                 var files=fm.getJavaFileObjectsFromPaths(sources.subList(i,Math.min(i+100,sources.size())));
@@ -195,10 +264,17 @@ class ProjectScan {
             }
         }
         if(mainFiles==0) throw new IllegalStateException("没有可解析的正式 Java 源文件");
-        System.out.println("正式文件="+mainFiles+" 测试文件="+testFiles+" 跳过="+skipped+" 构建文件="+builds.stream().limit(10).toList());
-        System.out.println("正式代码技术证据 "+tech);
-        System.out.println("测试代码技术证据 "+tests);
-        printExamples();
+        var selected=selectExamples();
+        if(json) printJson(selected); else printText(selected);
     }
-    public static void main(String[] args) throws Exception {var scan=new ProjectScan(); scan.topic=args.length==0?"":args[0]; scan.run();}
+    public static void main(String[] args) throws Exception {
+        var scan=new ProjectScan();
+        boolean endOfOptions=false;
+        for(var arg:args) {
+            if(!endOfOptions && arg.equals("--")) endOfOptions=true;
+            else if(!endOfOptions && arg.equals("--json")) scan.json=true;
+            else if(scan.topic.isEmpty()) scan.topic=arg;
+        }
+        scan.run();
+    }
 }
