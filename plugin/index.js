@@ -56,11 +56,20 @@ export function createPicker(random=Math.random) {
   const pick=items=>items[Math.floor(random()*items.length)]
   return (summary,topic="")=>{
     const groups=new Map()
+    const implementations=new Set()
+    const candidates=[]
     for(const line of summary.split(/\r?\n/)){
       if(line.startsWith("[测试]")) continue
       const match=line.match(/(?:^|\/)([^/]+)\.java:\d+ \[.*?\] (\S+) calls=/)
       if(!match) continue
       const [,type,method]=match
+      const controller=type.endsWith("Controller")
+      if(!controller && /Service(Impl)?$/.test(type)) implementations.add(method)
+      candidates.push({line,type,method,controller})
+    }
+    for(const {line,type,method,controller} of candidates){
+      // Prefer richer evidence. Matching names alone do not prove a call edge.
+      if(controller && implementations.has(method)) continue
       const label=directions.find(([pattern])=>pattern.test(type+"."+method))?.[1]
       const key=label || type
       if(!groups.has(key)) groups.set(key,{label,lines:[]})
@@ -108,6 +117,8 @@ export function buildPrompt({level,topic},summary,direction="设计取舍") {
     "本场方向："+direction+"。只围绕摘要中指定的正式方法出题，结合实际调用选择具体情境。"+(topic?"关键词："+topic:""),
     "你是国内 Java 后端技术面试官。用自然口语，一次只问一个核心问题，等待作答。问题控制在 150 字内。不列清单，不给二选一或暗示答案，不考代码背诵、行号记忆和产品偏好。",
     "内部选题参考（不要念出）："+interviewAngle(direction)+" 只挑与方法匹配的一项。假设条件明确说是假设，不能虚构生产数据或候选人的经历。",
+    "不能凭方法名猜接口用途。仅有转发调用时先请候选人解释职责；缺失的业务语义必须说是假设。排查时尊重证据边界，现有信息不足以区分原因时，认可指出缺少证据的回答。复盘时未说明恢复机制不等于没有恢复机制，不得推断必然永久失败。",
+    ...(/搜索|推荐|检索/.test(direction)?["若讨论 Elasticsearch，Profile 不能直接测协调节点归并、排队或网络耗时。不要把推断写成实测。"]:[]),
     "第一问引用摘要的文件名:行号和方法名，从一个业务目标或故障现象切入，让对方解释设计思路及依据。后续每次紧扣上一答具体主张，沿同一链路深挖，不重复已回答的部分。",
     "第二问追机制：只报技术名就追问它到底在哪一步生效；结论错误就给最小反例让对方推演；答得完整就追问适用边界或替代方案的成本。优先结合本题实际涉及的 Java 集合、线程、JVM、Spring、数据库或中间件原理，禁止生硬转题。",
     "第三问追故障：针对上一答改变一个关键约束，给出具体时序或资源瓶颈，要求判断后果或修正方案。若对方已自我纠正，按修正后的方案追问。",

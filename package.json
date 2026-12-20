@@ -1,6 +1,6 @@
 {
   "name": "opencode-vivalab",
-  "version": "1.2.0",
+  "version": "1.2.1",
   "description": "Project-based Java mock interviews and conversational feedback for OpenCode",
   "type": "module",
   "exports": { ".": "./plugin/index.js" },

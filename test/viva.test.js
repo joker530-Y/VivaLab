@@ -128,3 +128,11 @@ test("defer inventory guidance until answer four or explicit review",()=>{
   scopeRound({messages})
   assert.match(messages[0].content.at(-1).text,/禁止再次回补/)
 })
+
+test("prefer the service for same-name methods, allow explicit controller scans",()=>{
+  const controller="DemoController.java:4 [] search calls=service.search"
+  const service="DemoServiceImpl.java:9 [] search calls=query,aggregate"
+  const choose=createPicker(()=>0)
+  assert.match(choose(controller+"\n"+service,"search").summary,/DemoServiceImpl/)
+  assert.match(choose(controller,"DemoController").summary,/DemoController/)
+})
