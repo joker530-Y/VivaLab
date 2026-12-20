@@ -7,7 +7,7 @@ import { join } from "node:path"
 import { promisify } from "node:util"
 import { fileURLToPath } from "node:url"
 import plugin, {
-  createPicker,
+  createScanner, createPicker,
   parseArgs,
   buildPrompt,
   scopeRound,
@@ -101,7 +101,8 @@ test("scope answers, review and training to the latest interview", () => {
   for(const input of ["我会先查订单","复盘","换个场景再考我"]){
     const messages=[user(start),user("old"),user(start),user(input)]
     scopeRound({messages})
-    assert.deepEqual(messages,[user(start),user(input)])
+    assert.equal(messages.length,2)
+    assert.equal(messages[1].content[0].text,input)
   }
 })
 
@@ -136,11 +137,10 @@ test("auto-restore context after endMarker and re-scope on reinforcement", () =>
     user("换个场景再考我")
   ]
   scopeRound({messages:reinforce})
-  assert.deepEqual(reinforce, [
+  assert.deepEqual(reinforce.slice(0,-1), [
     user(start),
     user("我会先查订单状态"),
-    assistant("复盘内容\n" + endMarker),
-    user("换个场景再考我")
+    assistant("复盘内容\n" + endMarker)
   ])
 
   const afterReinforceReview = [
@@ -308,11 +308,11 @@ test("formatMethod and formatTech render readable summaries", () => {
   assert.equal(formatTech({Redis:"RedisTemplate @ A.java:1"}), "{Redis=RedisTemplate @ A.java:1}")
 })
 
-test("interview angles stay tied to the selected project direction and include endMarker",()=>{
+test("interview angles stay tied to the selected project direction without visible control markers",()=>{
   for(const [label,term] of [["订单分页与关联查询","执行计划"],["缓存维护与性能","热点"],["搜索条件与相关性","召回"],["其他","Java 层"]]){
     const prompt=buildPrompt(parseArgs("start"),"Demo.java:3 [] run calls=load",label)
     assert.ok(prompt.includes(term))
-    assert.ok(prompt.includes(endMarker))
+    assert.ok(!prompt.includes(endMarker))
     assert.match(prompt,/第四次作答后直接复盘/)
     assert.doesNotMatch(prompt,/第三轮要求|回答三轮/)
   }
@@ -340,4 +340,64 @@ test("prefer the service for same-name methods, allow explicit controller scans"
   assert.match(choose(pool,"search").summary,/DemoServiceImpl/)
   const onlyController = {...pool, methods:[pool.methods[0]]}
   assert.match(choose(onlyController,"DemoController").summary,/DemoController/)
+})
+
+test("automatic close, repeated reviews and drills keep only this interview",()=>{
+  const history=[user("dev0"),user(start),user("old answer"),user(start),assistant("Q1"),
+    user("你这里说的超时是指生产者发送超时还是消费者处理超时？"),assistant("生产者"),
+    user("answer1"),assistant("Q2"),user("answer2"),assistant("Q3"),
+    user("answer3"),assistant("Q4"),user("answer4")]
+  const view=extra=>{
+    const messages=[...history,...extra]
+    scopeRound({messages})
+    return JSON.stringify(messages)
+  }
+  assert.match(view([]),/已完成四次作答/)
+  history.push(assistant("unmarked review"),user("dev1"),assistant("implementation"))
+  assert.match(view([user("继续开发")]),/dev0/)
+  for(const request of ["再复盘一下","换个场景再考我","强化训练"]){
+    const out=view([user(request)])
+    assert.doesNotMatch(out,/dev0|old answer|dev1|implementation/)
+    assert.match(out,/answer4/)
+  }
+  history.push(user("再复盘一下"),assistant("feedback"),user("dev2"),assistant("fix"),
+    user("换个场景再考我"),assistant("practice question"))
+  const drill=view([user("practice answer")])
+  assert.doesNotMatch(drill,/dev0|dev1|dev2|old answer|implementation/)
+  assert.match(drill,/只点评刚才/)
+  history.push(user("practice answer"),assistant("practice review"))
+  assert.match(view([user("继续开发")]),/dev2/)
+  assert.doesNotMatch(view([user("复盘")]),/dev2/)
+  assert.equal(history.at(-2).content.length,1)
+})
+
+test("quoted marker, clarifications and early review",()=>{
+  const history=[user("dev0"),user(start),assistant("示例 "+endMarker+" 仍在提问")]
+  for(const input of ["能再解释一下刚才提到的这两种方案分别适用于哪种场景吗？","你这里说的超时是指生产者发送超时还是消费者处理超时？"]){
+    const messages=[...history,user(input)]
+    scopeRound({messages})
+    assert.doesNotMatch(JSON.stringify(messages),/dev0/)
+    assert.match(JSON.stringify(messages),/不计作答/)
+  }
+  const messages=[...history,user("提前复盘"),assistant("done"),user("开发")]
+  scopeRound({messages})
+  assert.equal(messages[0].content[0].text,"dev0")
+})
+
+test("cache invalidation on edits, additions, removals and topic changes",async t=>{
+  const dir=mkdtempSync(join(tmpdir(),"viva-cache-"))
+  t.after(()=>rmSync(dir,{recursive:true,force:true}))
+  let calls=0
+  const read=createScanner(async()=>({id:++calls,stats:{skipped:0}}))
+  const file=join(dir,"A.java")
+  writeFileSync(file,"class A {}")
+  await read(dir)
+  assert.equal((await read(dir)).id,1)
+  writeFileSync(file,"class A {int x;}")
+  assert.equal((await read(dir)).id,2)
+  assert.equal((await read(dir,"A")).id,3)
+  writeFileSync(join(dir,"B.java"),"class B {}")
+  assert.equal((await read(dir)).id,4)
+  rmSync(file)
+  assert.equal((await read(dir)).id,5)
 })

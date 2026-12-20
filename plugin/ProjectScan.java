@@ -209,6 +209,9 @@ class ProjectScan {
             }
             public Void visitMethod(MethodTree m,Void unused) {
                 if (m.getBody()==null || m.getName().toString().equals("<init>")) return null;
+                // Retain project-wide technology evidence without ranking unrelated methods.
+                if(!topic.isEmpty() && !contains(file,topic) && !contains(m.getName().toString(),topic))
+                    return super.visitMethod(m,unused);
                 var calls=new LinkedHashSet<String>();
                 new TreeScanner<Void,Void>() {
                     public Void visitMethodInvocation(MethodInvocationTree t,Void v){
