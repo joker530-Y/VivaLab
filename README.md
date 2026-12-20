@@ -17,7 +17,7 @@ opencode plugin add github:joker530-Y/VivaLab
 opencode plugin list
 ```
 
-完全退出并重新打开 OpenCode，在 Java 工程里新开对话。若桌面端找不到 CLI，可从 [Releases](https://github.com/joker530-Y/VivaLab/releases/latest) 下载附件 VivaLab-v1.1.0.zip，解压后将 vivalab 文件夹放进 OpenCode 配置目录的 plugins 下。确认目录结构为 `plugins/vivalab/index.js` 和 `plugins/vivalab/ProjectScan.java`。配置目录通常为 `~/.config/opencode`，自定义路径可用 `opencode debug paths` 查询。两种安装方式选一种。
+完全退出并重新打开 OpenCode，在 Java 工程里新开对话。若桌面端找不到 CLI，可从 [Releases](https://github.com/joker530-Y/VivaLab/releases/latest) 下载附件 VivaLab-v1.2.0.zip，解压后将 vivalab 文件夹放进 OpenCode 配置目录的 plugins 下。确认目录结构为 `plugins/vivalab/index.js` 和 `plugins/vivalab/ProjectScan.java`。配置目录通常为 `~/.config/opencode`，自定义路径可用 `opencode debug paths` 查询。两种安装方式选一种。
 
 ## 开始一场面试
 
@@ -32,7 +32,7 @@ opencode plugin list
 
 默认模式按类名和方法名归类，随机轮换方向，再抽取一个真实方法。轮换只在当前插件实例内生效，重启或重新加载会重置。指定关键词独立抽取，不占用默认轮次。分类属于启发式判断，可能与实际业务有偏差。
 
-每次只问一题，默认三轮后复盘。可以随时提前复盘。建议每场使用新对话。再次执行 start 会划定新的面试起点。关键词可省略，指定时请先写难度，再写一个模块名、类名或方法名。
+每次只问一题，默认四轮后复盘。先从项目场景切入，再根据回答追问技术原理、异常场景与排查证据。只报技术名会追问生效机制，已说明原理则进一步讨论边界和代价。可以随时提前复盘。建议每场使用新对话。再次执行 start 会划定新的面试起点。关键词可省略，指定时请先写难度，再写一个模块名、类名或方法名。
 
 ## 运行方式与边界
 

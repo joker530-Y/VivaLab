@@ -110,3 +110,21 @@ test("rotate directions, randomize within groups, ignore tests and keep explicit
   assert.notEqual(choose(pool).direction,third.direction)
   assert.throws(()=>choose(""),/正式方法/)
 })
+
+test("interview angles stay tied to the selected project direction",()=>{
+  for(const [label,term] of [["订单分页与关联查询","执行计划"],["缓存维护与性能","热点"],["搜索条件与相关性","召回"],["其他","Java 层"]]){
+    const prompt=buildPrompt(parseArgs("start"),"Demo.java:3 [] run calls=load",label)
+    assert.ok(prompt.includes(term))
+    assert.match(prompt,/第四次作答后直接复盘/)
+    assert.doesNotMatch(prompt,/第三轮要求|回答三轮/)
+  }
+})
+
+test("defer inventory guidance until answer four or explicit review",()=>{
+  const messages=[user(start),user("库存"),user("超时"),user("已取消")]
+  scopeRound({messages})
+  assert.equal(messages[0].content.length,1)
+  messages.push(user("验证库存守恒"))
+  scopeRound({messages})
+  assert.match(messages[0].content.at(-1).text,/禁止再次回补/)
+})
