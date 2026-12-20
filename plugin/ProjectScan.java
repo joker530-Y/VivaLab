@@ -102,7 +102,13 @@ class ProjectScan {
                 byIdentifier.computeIfAbsent(id,k -> new ArrayList<>()).add(rule);
     }
 
-    void analyze(CompilationUnitTree unit,Trees trees) {
+    // MethodTree starts at the first annotation. Read tokens after the return
+    // type, skipping comments even when they contain the method name.
+    static final java.util.regex.Pattern signatureToken = java.util.regex.Pattern.compile(
+        "//[^\\r\\n]*|(?s:/\\*.*?\\*/)|([\\p{javaJavaIdentifierStart}][\\p{javaJavaIdentifierPart}]*)");
+
+    void analyze(CompilationUnitTree unit,Trees trees) throws java.io.IOException {
+        var source=unit.getSourceFile().getCharContent(true);
         String file=relative(Path.of(unit.getSourceFile().toUri()));
         boolean test=file.matches("(.*/)?src/(test|integrationTest|testFixtures)/.*")
             || (!file.matches("(.*/)?src/main/.*") && file.matches(".*(Test|Tests|IT)\\.java"));
@@ -112,6 +118,22 @@ class ProjectScan {
             String at(Tree t){
                 long pos=trees.getSourcePositions().getStartPosition(unit,t);
                 return file+":"+unit.getLineMap().getLineNumber(pos);
+            }
+            String methodAt(MethodTree method) {
+                var positions=trees.getSourcePositions();
+                int start=(int)positions.getEndPosition(unit,method.getReturnType());
+                int end=(int)positions.getStartPosition(unit,method.getBody());
+                // Legacy syntax such as int values()[] embeds the name in the type span.
+                if (method.getReturnType() instanceof ArrayTypeTree)
+                    start=(int)positions.getStartPosition(unit,method.getReturnType());
+                if(start>=0 && end>start) {
+                    var tokens=signatureToken.matcher(source).region(start,end);
+                    while(tokens.find()) {
+                        if(method.getName().toString().equals(tokens.group(1)))
+                            return file+":"+unit.getLineMap().getLineNumber(tokens.start());
+                    }
+                }
+                return at(method.getReturnType());
             }
             public Void visitIdentifier(IdentifierTree t, Void unused) {
                 String id=t.getName().toString();
@@ -148,7 +170,7 @@ class ProjectScan {
                 var important=new HashSet<>(list.stream().limit(10).toList());
                 String evidence=calls.stream().filter(important::contains).collect(Collectors.joining(","));
                 if (calls.size()>10) evidence+=",…";
-                String detail=(test?"[测试] ":"")+at(m)+" "+tags+" "+method+" calls="+evidence;
+                String detail=(test?"[测试] ":"")+methodAt(m)+" "+tags+" "+method+" calls="+evidence;
                 examples.add(new Example(file,method,test,rank,detail));
                 return super.visitMethod(m,unused);
             }

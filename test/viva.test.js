@@ -57,3 +57,30 @@ test("Java syntax scan without project dependencies", async t=>{
   assert.doesNotMatch(result,/private literal|Generated/)
   await assert.rejects(scan(dir,"check"),/未命中正式代码/)
 })
+
+test("method lines skip annotations, multiline signatures and misleading comments", async t=>{
+  const dir=mkdtempSync(join(tmpdir(),"viva-lines-"))
+  t.after(()=>rmSync(dir,{recursive:true,force:true}))
+  writeFileSync(join(dir,"Demo.java"),[
+    "class Demo {",
+    "  @Override",
+    "  public void submitOrder() {}",
+    "  @Override",
+    "  @Transactional(rollbackFor = Exception.class)",
+    "  public <T> T /* consumeOrder( */",
+    "  // consumeOrder(",
+    "  consumeOrder(T item) { return item; }",
+    "  int values()[] { return null; }",
+    "}"
+  ].join("\r\n"))
+  const result=await scan(dir,"")
+  assert.match(result,/Demo.java:3 .* submitOrder calls=/)
+  assert.match(result,/Demo.java:8 .* consumeOrder calls=/)
+  assert.match(result,/Demo.java:9 .* values calls=/)
+})
+
+test("review instructions address duplicate releases and cross-store failures",()=>{
+  assert.match(start,/禁止再次回补/)
+  assert.match(start,/跨库原子保证/)
+  assert.match(start,/幂等重试或对账/)
+})
