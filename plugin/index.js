@@ -228,7 +228,9 @@ const drill = /^(?:请|麻烦|现在|帮我|给我|再|继续|开始|来个|做�
 export function isClarification(text) {
   const t=(text || "").trim()
   if (!t || review.test(t) || drill.test(t)) return false
-  if (/我会|我认为|我的方案|我打算|我选择|我的做法|我觉得|先.+再/.test(t)) return false
+  // A question may quote a proposed sequence ("先受理再查询").
+  if (/^(?:请问|我想确认|你.{0,12}说的|题目中|这里的|您的意思|能否澄清)/.test(t)) return true
+  if (/我会|我认为|我的方案|我打算|我选择|我的做法|我觉得|^先.+再/.test(t)) return false
   return /什么意思|再说一遍|再解释|题意|你.{0,12}说的|是指|能否.{0,6}澄清|解释一下|重复一下|能.{0,4}举个例子|具体指|请问|这里的.+指什么/.test(t)
     || (t.length<15 && /[？?]$|哪[个里]/.test(t))
 }

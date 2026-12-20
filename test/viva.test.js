@@ -401,3 +401,12 @@ test("cache invalidation on edits, additions, removals and topic changes",async 
   rmSync(file)
   assert.equal((await read(dir)).id,5)
 })
+
+test("a clarification quoting a sequence leaves four real answers",()=>{
+  const question="你这里说的明确结果是指立即返回最终订单状态，还是允许先受理再查询结果？"
+  assert.equal(isClarification(question),true)
+  assert.equal(isClarification("先受理再查询。"),false)
+  const messages=[user(start),user(question),assistant("先受理"),user("A"),user("B"),user("C")]
+  scopeRound({messages})
+  assert.match(messages.at(-1).content.at(-1).text,/只追问第 4 题/)
+})
